@@ -1,0 +1,1276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Markline — private image highlighter</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --ink: #17252d;
+      --muted: #718087;
+      --paper: #f5f2eb;
+      --panel: #fffdf9;
+      --line: #d9ddd8;
+      --mint: #d7eee2;
+      --mint-strong: #2f8d72;
+      --orange: #e87045;
+      --shadow: 0 24px 70px rgba(31, 47, 52, .12), 0 3px 10px rgba(31, 47, 52, .06);
+      --radius: 20px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 14% 6%, rgba(215,238,226,.78), transparent 26rem),
+        radial-gradient(circle at 88% 92%, rgba(232,112,69,.09), transparent 26rem),
+        var(--paper);
+      font-family: 'Manrope', system-ui, sans-serif;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, .drop-zone:focus-visible { outline: 3px solid rgba(47,141,114,.42); outline-offset: 3px; }
+
+    .app-shell { width: min(1280px, calc(100% - 40px)); margin: 0 auto; padding: 34px 0 46px; }
+    .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 26px; }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .brand-mark { width: 42px; height: 42px; border-radius: 13px 13px 13px 5px; background: var(--ink); position: relative; transform: rotate(-5deg); box-shadow: 5px 5px 0 var(--mint-strong); }
+    .brand-mark::after { content: ''; position: absolute; width: 21px; height: 7px; border-radius: 999px; background: #f9d149; left: 11px; top: 17px; transform: rotate(-13deg); box-shadow: 0 8px 0 #ef7560; }
+    .brand-name { font-size: 18px; font-weight: 800; letter-spacing: -.05em; }
+    .brand-sub { color: var(--muted); font-size: 11px; letter-spacing: .11em; text-transform: uppercase; margin-top: 2px; }
+    .eyebrow { font-family: 'DM Mono', monospace; color: var(--mint-strong); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 10px; }
+    h1 { font-size: clamp(30px, 4.4vw, 56px); line-height: .96; letter-spacing: -.075em; max-width: none; white-space: nowrap; margin: 0; }
+    .headline-word { position: relative; isolation: isolate; display: inline-block; margin: 0 .02em; font-family: 'Bebas Neue', Impact, 'Arial Narrow', sans-serif; font-size: clamp(2em, 11vw, 2.35em); font-weight: 400; line-height: .76; letter-spacing: .02em; text-transform: uppercase; color: var(--orange); transform: rotate(-2deg); }
+    .headline-word::after { content: ''; position: absolute; z-index: -1; left: -.08em; right: -.07em; bottom: .06em; height: .28em; border-radius: 60% 18% 48% 20%; background: #f8d446; transform: rotate(-2deg); }
+    .intro { max-width: none; white-space: nowrap; color: var(--muted); font-size: 15px; line-height: 1.65; margin: 16px 0 0; }
+
+    .workspace { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: stretch; }
+    .tool-panel, .stage { background: rgba(255,253,249,.86); border: 1px solid rgba(217,221,216,.9); box-shadow: var(--shadow); }
+    .tool-panel { border-radius: var(--radius); padding: 23px; display: flex; flex-direction: column; min-height: 630px; }
+    .tool-heading { display:flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+    .tool-heading h2 { margin: 0; font-size: 15px; letter-spacing: -.02em; }
+    .step { color: var(--muted); font: 11px 'DM Mono', monospace; }
+    .control-group { padding: 22px 0; border-bottom: 1px solid var(--line); }
+    .control-label { display:flex; justify-content:space-between; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+    .control-value { color: var(--mint-strong); font: 12px 'DM Mono', monospace; text-transform: none; letter-spacing: 0; }
+
+    .size-row { display:flex; align-items:center; gap: 13px; margin-top: 18px; }
+    .size-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); flex: 0 0 auto; }
+    .size-dot.large { width: 29px; height: 29px; }
+    input[type='range'] { accent-color: var(--mint-strong); width: 100%; }
+    .range-ticks { display:flex; justify-content:space-between; color: var(--muted); font: 10px 'DM Mono', monospace; margin-top: 7px; }
+
+    .swatches { display:grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+    .swatch { border: 2px solid transparent; border-radius: 12px; padding: 6px; background: transparent; transition: .2s ease; }
+    .swatch:hover { transform: translateY(-2px); }
+    .swatch.active { border-color: var(--ink); }
+    .swatch-chip { display:block; aspect-ratio: 1; border-radius: 8px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.08); }
+    .swatch-name { display:block; margin-top: 7px; color: var(--muted); font-size: 10px; }
+    .yellow { background: #f8d446; } .red { background: #ed6c65; } .green { background: #5bb892; } .blue { background: #64a9df; }
+
+    .privacy-note { display:flex; align-items:flex-start; gap:10px; margin-top:12px; padding:12px 13px; border:1px solid #d8e4dd; border-radius:14px; background:#f4f8f4; color:#376355; font-size:11px; line-height:1.45; }
+    .privacy-icon { display:grid; place-items:center; flex:0 0 auto; width:19px; height:19px; border-radius:50%; background:var(--mint-strong); color:white; font-size:12px; font-weight:800; }
+    .privacy-note strong { display:block; color:var(--ink); font-size:10px; text-transform:uppercase; letter-spacing:.08em; margin-bottom:2px; }
+    .privacy-note span:last-child { display:block; }
+    .actions { display:grid; gap: 9px; margin-top: 18px; }
+    .btn { min-height: 45px; border: 0; border-radius: 12px; font-weight: 800; font-size: 13px; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+    .btn:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; }
+    .btn-primary { background: var(--ink); color: white; box-shadow: 0 5px 0 #4a6a6a; }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 7px 0 #4a6a6a; }
+    .btn-secondary { background: #edf1ed; color: var(--ink); }
+
+    .stage { border-radius: var(--radius); min-height: 630px; display:flex; flex-direction:column; overflow:hidden; }
+    .stage-head { min-height: 65px; padding: 16px 20px; display:flex; justify-content:space-between; align-items:center; gap: 18px; border-bottom: 1px solid var(--line); }
+    .file-meta { display:flex; align-items:center; gap: 10px; min-width: 0; }
+    .file-icon { width: 32px; height: 32px; display:grid; place-items:center; border-radius: 9px; background: #eef3ef; color: var(--mint-strong); font-weight: 800; }
+    .file-name { font-size: 12px; font-weight: 800; white-space: nowrap; overflow:hidden; text-overflow:ellipsis; max-width: 360px; }
+    .file-size { color: var(--muted); font: 10px 'DM Mono', monospace; margin-top: 2px; }
+    .stage-status { color: var(--muted); font: 10px 'DM Mono', monospace; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
+    .canvas-wrap { position:relative; flex:1; display:grid; place-items:center; padding: 30px; min-height: 540px; background-color: #f0eee7; background-image: radial-gradient(#d3d7d1 1px, transparent 1px); background-size: 18px 18px; }
+    #canvas { display:block; max-width:100%; max-height: 560px; width:auto; height:auto; box-shadow: 0 16px 30px rgba(31,47,52,.18); touch-action:none; cursor: crosshair; }
+    .drop-zone { position:absolute; inset: 28px; display:grid; place-items:center; border: 1.5px dashed #aebbb4; border-radius: 15px; text-align:center; padding: 30px; cursor:pointer; transition:.2s ease; }
+    .drop-zone:hover, .drop-zone.dragover { background: rgba(215,238,226,.62); border-color: var(--mint-strong); }
+    .drop-icon { width: 58px; height: 58px; display:grid; place-items:center; background: var(--ink); color:#fff; border-radius: 18px 18px 18px 5px; margin: 0 auto 17px; font-size: 27px; transform: rotate(-5deg); }
+    .drop-zone h3 { font-size: 18px; margin: 0 0 7px; letter-spacing: -.04em; }
+    .drop-zone p { color: var(--muted); font-size: 12px; margin: 0; }
+    .drop-zone .browse { color: var(--mint-strong); font-weight: 800; }
+    #file-input { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+    .hidden { display:none !important; }
+    .stage-foot { display:flex; justify-content:space-between; align-items:center; gap:16px; padding: 11px 20px; border-top:1px solid var(--line); color:var(--muted); font:10px 'DM Mono', monospace; }
+    .legend { display:flex; align-items:center; gap:7px; }
+    .legend-bar { width:22px; height:7px; border-radius:99px; background:#f8d446; opacity:.75; }
+    .site-foot { margin-top: 22px; text-align: center; font: 11px 'DM Mono', monospace; letter-spacing: .08em; }
+    .site-foot a { color: var(--muted); text-decoration: none; }
+    .site-foot a:hover, .site-foot a:focus-visible { color: var(--mint-strong); text-decoration: underline; }
+
+    @media (max-width: 820px) {
+      .app-shell { width: min(100% - 24px, 680px); padding-top: 24px; }
+      .topbar { flex-direction:column; margin-bottom: 20px; }
+      .intro { white-space: normal; }
+      .workspace { grid-template-columns: 1fr; }
+      .tool-panel { min-height: 0; }
+      .tool-heading { padding-bottom: 16px; }
+      .controls-row { display:grid; grid-template-columns: 1fr 1.2fr; gap: 20px; }
+      .control-group { border-bottom:0; padding: 18px 0 4px; }
+      .tip { margin-top: 16px; }
+      .actions { grid-template-columns: 1fr 1fr; }
+      .stage { min-height: 520px; }
+      .canvas-wrap { min-height: 410px; padding: 20px; }
+    }
+    @media (max-width: 520px) {
+      h1 { font-size: 42px; white-space: normal; }
+      .intro { font-size: 13px; }
+      .controls-row { display:block; }
+      .stage-head { padding: 13px 14px; }
+      .stage-status { display:none; }
+      .canvas-wrap { min-height: 360px; padding: 14px; }
+      .drop-zone { inset: 15px; }
+      .stage-foot { padding: 10px 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div>
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true"></div>
+          <div><div class="brand-name">markline</div><div class="brand-sub">private image highlighter</div></div>
+        </div>
+        <p class="eyebrow" style="margin-top:36px;">Mark it. Keep it. Always private.</p>
+        <h1>Make the <span class="headline-word">word</span> <em>stand out</em></h1>
+        <p class="intro">Paste a screenshot, mark what matters, hide what’s private, and share it in seconds.</p>
+      </div>
+    </header>
+
+    <section class="workspace" aria-label="Image highlighter workspace">
+      <aside class="tool-panel">
+        <div class="tool-heading"><h2>Marker settings</h2><span class="step">READY</span></div>
+        <div class="controls-row">
+          <div class="control-group">
+            <div class="control-label"><span>Marker size</span><span class="control-value" id="size-value">24 px</span></div>
+            <div class="size-row"><span class="size-dot" id="size-preview" aria-hidden="true"></span><input id="size-slider" type="range" min="8" max="72" value="24" aria-label="Marker size" /></div>
+            <div class="range-ticks"><span>fine</span><span>bold</span></div>
+          </div>
+          <div class="control-group">
+            <div class="control-label"><span>Transparency</span><span class="control-value" id="opacity-value">38%</span></div>
+            <div class="size-row"><span class="size-dot" id="opacity-preview" aria-hidden="true"></span><input id="opacity-slider" type="range" min="10" max="80" value="10" aria-label="Highlighter transparency" /></div>
+            <div class="range-ticks"><span>subtle</span><span>strong</span></div>
+          </div>
+          <div class="control-group">
+            <div class="control-label"><span>Ink color</span><span class="control-value" id="color-value">yellow</span></div>
+            <div class="swatches" role="group" aria-label="Ink color">
+              <button class="swatch active" data-color="#f8d446" data-name="yellow" aria-label="Yellow"><span class="swatch-chip yellow"></span><span class="swatch-name">yellow</span></button>
+              <button class="swatch" data-color="#ed6c65" data-name="red" aria-label="Red"><span class="swatch-chip red"></span><span class="swatch-name">red</span></button>
+              <button class="swatch" data-color="#5bb892" data-name="green" aria-label="Green"><span class="swatch-chip green"></span><span class="swatch-name">green</span></button>
+              <button class="swatch" data-color="#64a9df" data-name="blue" aria-label="Blue"><span class="swatch-chip blue"></span><span class="swatch-name">blue</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="annotation-tools">
+          <div class="control-label">Screenshot background</div>
+          <div class="ellipse-options">
+            <label for="background-enabled">Add a colored border <input type="checkbox" id="background-enabled" aria-describedby="background-help"></label>
+            <label for="background-color">Background color <input type="color" id="background-color" value="#ffe600" disabled></label>
+            <p class="ellipse-help" id="background-help">Adds color behind transparent areas and a 24 px border around the exported screenshot.</p>
+          </div>
+        </div>
+        <div class="privacy-note"><span class="privacy-icon" aria-hidden="true">✓</span><div><strong>Private by default</strong><span>Your images stay in this browser. We don’t upload or keep them.</span></div></div>
+        <div class="actions">
+          <button id="undo-btn" class="btn btn-secondary" disabled>Undo last mark</button>
+          <button id="clear-btn" class="btn btn-secondary" disabled>Clear marks</button>
+          <button id="copy-btn" class="btn btn-secondary" disabled>Copy to clipboard</button>
+          <button id="download-btn" class="btn btn-primary" disabled>Download image ↓</button>
+        </div>
+      </aside>
+
+      <section class="stage" aria-label="Image canvas">
+        <div class="stage-head">
+          <div class="file-meta">
+            <div class="file-icon" aria-hidden="true">↗</div>
+            <div><div class="file-name" id="file-name">No image loaded</div><div class="file-size" id="file-size">Choose an image to begin</div></div>
+          </div>
+          <div class="stage-actions"><div class="stage-status" id="stage-status">waiting for image</div><button type="button" id="replace-btn" class="replace-btn hidden">Change image</button></div>
+        </div>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="canvas" class="hidden" aria-label="Image with highlights"></canvas>
+          <label class="drop-zone" id="drop-zone" for="file-input" tabindex="0">
+            <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+            <div>
+              <div class="drop-icon" aria-hidden="true">↑</div>
+              <h3>Drop an image here</h3>
+              <p>or <span class="browse">browse from your device</span> · paste with <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
+              <p style="margin-top:10px; font-size:10px; font-family:'DM Mono',monospace;">PNG · JPG · WEBP · GIF</p>
+            </div>
+          </label>
+        </div>
+        <div class="stage-foot"><span id="dimensions">Canvas inactive</span><span class="legend"><span class="legend-bar"></span> translucent marker</span></div>
+      </section>
+    </section>
+    <footer class="site-foot"><span>Made with <span role="img" aria-label="love">❤️</span> in Boston by <a href="https://www.linkedin.com/in/hrvojepavisic/" target="_blank" rel="noopener noreferrer" title="Hrvoje Pavisic on LinkedIn" aria-label="H.P. on LinkedIn">H.P.</a></span> · <a href="https://getmarkline.com">getmarkline.com</a></footer>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const fileInput = document.getElementById('file-input');
+      const dropZone = document.getElementById('drop-zone');
+      const canvasWrap = document.getElementById('canvas-wrap');
+      const slider = document.getElementById('size-slider');
+      const opacitySlider = document.getElementById('opacity-slider');
+      const sizeValue = document.getElementById('size-value');
+      const opacityValue = document.getElementById('opacity-value');
+      const sizePreview = document.getElementById('size-preview');
+      const opacityPreview = document.getElementById('opacity-preview');
+      const colorValue = document.getElementById('color-value');
+      const fileName = document.getElementById('file-name');
+      const fileSize = document.getElementById('file-size');
+      const stageStatus = document.getElementById('stage-status');
+      const dimensions = document.getElementById('dimensions');
+      const clearBtn = document.getElementById('clear-btn');
+      const downloadBtn = document.getElementById('download-btn');
+      let currentColor = '#f8d446';
+      let currentColorName = 'yellow';
+      let markerSize = 24;
+      let markerOpacity = 10;
+      let imageLoaded = false;
+      let drawing = false;
+      let lastPoint = null;
+      let sourceImage = null;
+      let marks = [];
+
+      const formatBytes = (bytes) => {
+        if (!bytes) return '';
+        const units = ['B', 'KB', 'MB'];
+        const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+        return `${(bytes / Math.pow(1024, index)).toFixed(index ? 1 : 0)} ${units[index]}`;
+      };
+
+      function updateMarkerPreview() {
+        sizeValue.textContent = `${markerSize} px`;
+        opacityValue.textContent = `${markerOpacity}%`;
+        const previewSize = Math.max(12, Math.min(29, markerSize * .72));
+        sizePreview.style.width = `${previewSize}px`;
+        sizePreview.style.height = `${previewSize}px`;
+        sizePreview.style.background = currentColor;
+        sizePreview.style.opacity = String(markerOpacity / 100);
+        opacityPreview.style.background = currentColor;
+        opacityPreview.style.opacity = String(markerOpacity / 100);
+      }
+      slider.addEventListener('input', (event) => { markerSize = Number(event.target.value); updateMarkerPreview(); });
+      opacitySlider.addEventListener('input', (event) => { markerOpacity = Number(event.target.value); updateMarkerPreview(); });
+      document.querySelectorAll('.swatch').forEach((swatch) => {
+        swatch.addEventListener('click', () => {
+          document.querySelectorAll('.swatch').forEach((item) => item.classList.remove('active'));
+          swatch.classList.add('active');
+          currentColor = swatch.dataset.color;
+          currentColorName = swatch.dataset.name;
+          colorValue.textContent = currentColorName;
+          updateMarkerPreview();
+        });
+      });
+      updateMarkerPreview();
+
+      function resizeCanvasToImage(image) {
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0);
+        marks = [];
+      }
+
+      function loadFile(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const url = URL.createObjectURL(file);
+        const image = new Image();
+        image.onload = () => {
+          sourceImage = image;
+          resizeCanvasToImage(image);
+          imageLoaded = true;
+          canvas.classList.remove('hidden');
+          dropZone.classList.add('hidden');
+          fileName.textContent = file.name;
+          fileSize.textContent = `${formatBytes(file.size)} · original image`;
+          stageStatus.textContent = 'marking enabled';
+          dimensions.textContent = `${image.naturalWidth} × ${image.naturalHeight} px`;
+          clearBtn.disabled = false;
+          downloadBtn.disabled = false;
+          URL.revokeObjectURL(url);
+        };
+        image.onerror = () => { URL.revokeObjectURL(url); stageStatus.textContent = 'could not read image'; };
+        image.src = url;
+      }
+
+      fileInput.addEventListener('change', (event) => loadFile(event.target.files[0]));
+      ['dragenter', 'dragover'].forEach((eventName) => dropZone.addEventListener(eventName, (event) => { event.preventDefault(); dropZone.classList.add('dragover'); }));
+      ['dragleave', 'drop'].forEach((eventName) => dropZone.addEventListener(eventName, (event) => { event.preventDefault(); dropZone.classList.remove('dragover'); }));
+      dropZone.addEventListener('drop', (event) => loadFile(event.dataTransfer.files[0]));
+      dropZone.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fileInput.click(); } });
+      canvasWrap.addEventListener('dragover', (event) => event.preventDefault());
+
+      function pointerPosition(event) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: (event.clientX - rect.left) * (canvas.width / rect.width), y: (event.clientY - rect.top) * (canvas.height / rect.height) };
+      }
+      function drawStrokeSegment(from, to, color, size) {
+        ctx.save();
+        ctx.globalAlpha = markerOpacity / 100;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = size;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+        ctx.restore();
+      }
+      function beginDraw(event) {
+        if (!imageLoaded) return;
+        event.preventDefault();
+        drawing = true;
+        canvas.setPointerCapture?.(event.pointerId);
+        lastPoint = pointerPosition(event);
+        drawStrokeSegment(lastPoint, { x: lastPoint.x + .01, y: lastPoint.y + .01 }, currentColor, markerSize);
+      }
+      function continueDraw(event) {
+        if (!drawing) return;
+        event.preventDefault();
+        const point = pointerPosition(event);
+        drawStrokeSegment(lastPoint, point, currentColor, markerSize);
+        marks.push({ from: lastPoint, to: point, color: currentColor, size: markerSize });
+        lastPoint = point;
+      }
+      function endDraw() { drawing = false; lastPoint = null; }
+      canvas.addEventListener('pointerdown', beginDraw);
+      canvas.addEventListener('pointermove', continueDraw);
+      canvas.addEventListener('pointerup', endDraw);
+      canvas.addEventListener('pointercancel', endDraw);
+      canvas.addEventListener('pointerleave', endDraw);
+
+      clearBtn.addEventListener('click', () => {
+        if (!sourceImage) return;
+        resizeCanvasToImage(sourceImage);
+        stageStatus.textContent = 'marks cleared';
+      });
+      const backgroundEnabled = document.getElementById('background-enabled');
+      const backgroundColor = document.getElementById('background-color');
+      const backgroundPadding = 24;
+      function updateBackground() {
+        const enabled = backgroundEnabled.checked;
+        backgroundColor.disabled = !enabled;
+        const border = canvas.width ? backgroundPadding * canvas.getBoundingClientRect().width / canvas.width : 0;
+        canvas.style.backgroundColor = enabled ? backgroundColor.value : '';
+        canvas.style.boxShadow = enabled ? `0 0 0 ${border}px ${backgroundColor.value}, 0 16px 30px rgba(31,47,52,.18)` : '';
+      }
+      backgroundEnabled.addEventListener('change', updateBackground);
+      backgroundColor.addEventListener('input', updateBackground);
+      new ResizeObserver(updateBackground).observe(canvas);
+      updateBackground();
+
+      downloadBtn.addEventListener('click', () => {
+        if (!imageLoaded) return;
+        const link = document.createElement('a');
+        const base = (fileName.textContent || 'marked-image').replace(/\.[^/.]+$/, '');
+        link.download = `${base}-highlighted.png`;
+        let exportCanvas = canvas;
+        if (backgroundEnabled.checked) {
+          exportCanvas = document.createElement('canvas');
+          exportCanvas.width = canvas.width + 2 * backgroundPadding;
+          exportCanvas.height = canvas.height + 2 * backgroundPadding;
+          const exportCtx = exportCanvas.getContext('2d');
+          exportCtx.fillStyle = backgroundColor.value;
+          exportCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+          exportCtx.drawImage(canvas, backgroundPadding, backgroundPadding);
+        }
+        link.href = exportCanvas.toDataURL('image/png');
+        link.click();
+        stageStatus.textContent = 'image downloaded';
+      });
+    })();
+  </script>
+  <style>
+    h1, .intro { white-space: normal; }
+    .annotation-tools { padding: 16px 0; border-bottom: 1px solid var(--line); }
+    .tool-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .tool-switch button { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font-weight: 800; }
+    .tool-switch button[aria-pressed='true'] { background: var(--mint); border-color: var(--mint-strong); }
+    .ellipse-options { display: grid; gap: 10px; margin-top: 14px; }
+    .ellipse-options label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 800; }
+    .ellipse-options select { max-width: 65%; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
+    .ellipse-options input[type='range'] { margin: 0; }
+    .ellipse-help { margin: 0; color: #465b61; font-size: 11px; line-height: 1.5; }
+    #canvas:focus-visible, .ellipse-options select:focus-visible { outline: 3px solid var(--mint-strong); outline-offset: 3px; }
+    .file-meta > div:last-child { min-width: 0; }
+  </style>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const canvas = get('canvas');
+      const ctx = canvas.getContext('2d');
+      const heading = document.querySelector('.tool-heading');
+      heading.querySelector('h2').textContent = 'Annotation tools';
+      document.querySelector('.intro').textContent = 'Paste a screenshot, mark what matters, hide what’s private, and share it in seconds.';
+      heading.insertAdjacentHTML('afterend', `
+        <div class="annotation-tools">
+          <div class="control-label" id="tool-label">Tool</div>
+          <div class="tool-switch" role="group" aria-labelledby="tool-label">
+            <button type="button" id="highlight-tool" aria-pressed="true">Highlight</button>
+            <button type="button" id="ellipse-tool" aria-pressed="false">Circle it</button>
+          </div>
+          <div class="ellipse-options hidden" id="ellipse-options">
+            <input type="hidden" id="ellipse-style" value="closed">
+            <label for="ellipse-color">Outline color <input id="ellipse-color" type="color" value="#d4483e"></label>
+            <label for="ellipse-width">Line thickness <output id="ellipse-width-value" for="ellipse-width">6 px</output></label>
+            <input id="ellipse-width" type="range" min="1" max="32" value="6">
+            <p class="ellipse-help" id="ellipse-help">Drag corner to corner to size the ellipse. With the canvas focused, use the arrow keys to move, Enter to set each corner, and Esc to cancel.</p>
+          </div>
+        </div>`);
+      const settings = document.querySelector('.controls-row');
+      const legend = document.querySelector('.legend');
+      const highlightLegend = legend.innerHTML;
+      const backup = document.createElement('canvas');
+      const backupCtx = backup.getContext('2d');
+      let ellipseMode = false, draft = null, cursor = null;
+      get('ellipse-width').addEventListener('input', e => {
+        get('ellipse-width-value').textContent = `${e.target.value} px`;
+      });
+
+      function restore() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(backup, 0, 0);
+      }
+      function cancel() {
+        if (!draft) return;
+        const id = draft.id;
+        draft = null;
+        restore();
+        if (id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      }
+      function selectTool(enabled) {
+        cancel();
+        cursor = null;
+        ellipseMode = enabled;
+        get('highlight-tool').setAttribute('aria-pressed', String(!enabled));
+        get('ellipse-tool').setAttribute('aria-pressed', String(enabled));
+        get('ellipse-options').classList.toggle('hidden', !enabled);
+        settings.classList.toggle('hidden', enabled);
+        canvas.tabIndex = enabled ? 0 : -1;
+        canvas.setAttribute('aria-label', 'Image annotation canvas');
+        if (enabled) canvas.setAttribute('aria-describedby', 'ellipse-help');
+        else canvas.removeAttribute('aria-describedby');
+        if (enabled) legend.textContent = 'Ellipse outline';
+        else legend.innerHTML = highlightLegend;
+      }
+      get('highlight-tool').addEventListener('click', () => selectTool(false));
+      get('ellipse-tool').addEventListener('click', () => selectTool(true));
+
+      function start(point, id) {
+        backup.width = canvas.width;
+        backup.height = canvas.height;
+        backupCtx.drawImage(canvas, 0, 0);
+        draft = { point, id, style: get('ellipse-style').value, color: get('ellipse-color').value, width: Number(get('ellipse-width').value) };
+      }
+      function paint(end, guide = false) {
+        restore();
+        const { point, style, color, width } = draft;
+        const rx = Math.abs(end.x - point.x) / 2;
+        const ry = Math.abs(end.y - point.y) / 2;
+        const x = (end.x + point.x) / 2;
+        const y = (end.y + point.y) / 2;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (rx >= 1 && ry >= 1) {
+          ctx.beginPath();
+          if (style === 'rect') {
+            ctx.rect(x - rx, y - ry, rx * 2, ry * 2);
+          } else if (style === 'closed') {
+            ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+            ctx.closePath();
+          } else {
+            const open = style === 'open';
+            const length = 2 * Math.PI - (open ? .55 : 0);
+            for (let i = 0; i <= 96; i++) {
+              const t = -.9 + length * i / 96;
+              const r = 1 + .045 * Math.sin(3 * t + .4) + .018 * Math.sin(7 * t);
+              const px = x + rx * (r * Math.cos(t) + .07 * Math.sin(t));
+              const py = y + ry * r * Math.sin(t);
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            if (!open) ctx.closePath();
+          }
+          ctx.stroke();
+        }
+        if (guide) {
+          ctx.beginPath();
+          ctx.moveTo(end.x - 8, end.y); ctx.lineTo(end.x + 8, end.y);
+          ctx.moveTo(end.x, end.y - 8); ctx.lineTo(end.x, end.y + 8);
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke();
+          ctx.strokeStyle = '#17252d'; ctx.lineWidth = 2; ctx.stroke();
+        }
+        ctx.restore();
+      }
+      const clamp = (value, max) => Math.min(max, Math.max(0, value));
+      function position(e) {
+        const box = canvas.getBoundingClientRect();
+        return { x: clamp((e.clientX - box.left) * canvas.width / box.width, canvas.width), y: clamp((e.clientY - box.top) * canvas.height / box.height, canvas.height) };
+      }
+      function intercept(type, action) {
+        canvas.addEventListener(type, e => {
+          if (!ellipseMode) return;
+          e.stopImmediatePropagation();
+          action(e);
+        }, true);
+      }
+      intercept('pointerdown', e => {
+        if (e.button !== 0 || !e.isPrimary) return;
+        e.preventDefault();
+        cancel();
+        cursor = null;
+        start(position(e), e.pointerId);
+        canvas.setPointerCapture(e.pointerId);
+      });
+      intercept('pointermove', e => { if (draft && draft.id === e.pointerId) paint(position(e)); });
+      intercept('pointerup', e => {
+        if (!draft || draft.id !== e.pointerId) return;
+        paint(position(e));
+        draft = null;
+      });
+      for (const type of ['pointercancel', 'lostpointercapture']) {
+        intercept(type, e => { if (draft && draft.id === e.pointerId) cancel(); });
+      }
+      canvas.addEventListener('keydown', e => {
+        if (!ellipseMode || (draft && draft.id !== null)) return;
+        const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        if (e.key === 'Escape') { cancel(); cursor = null; return; }
+        if (!(e.key in directions) && e.key !== 'Enter') return;
+        e.preventDefault();
+        if (e.repeat && e.key === 'Enter') return;
+        cursor ??= { x: canvas.width / 2, y: canvas.height / 2 };
+        if (e.key === 'Enter' && draft?.anchored) {
+          paint(cursor);
+          draft = null;
+          return;
+        }
+        if (!draft) start(cursor, null);
+        if (e.key !== 'Enter') {
+          const [dx, dy] = directions[e.key];
+          const step = e.shiftKey ? 20 : 5;
+          cursor = { x: clamp(cursor.x + dx * step, canvas.width), y: clamp(cursor.y + dy * step, canvas.height) };
+          // Before the first corner is fixed, move the guide without drawing an outline.
+          if (!draft.anchored) draft.point = cursor;
+        } else {
+          draft.anchored = true;
+        }
+        paint(cursor, true);
+      });
+      canvas.addEventListener('blur', () => { if (draft?.id === null) cancel(); });
+      for (const id of ['clear-btn', 'download-btn']) get(id).addEventListener('click', cancel, true);
+      selectTool(false);
+    })();
+  </script>
+  <style>
+    .tool-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tool-switch button { font-size: 12px; padding-inline: 4px; }
+  </style>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const canvas = get('canvas');
+      const area = get('canvas-wrap');
+      const ctx = canvas.getContext('2d');
+      const undo = get('undo-btn');
+      const status = get('stage-status');
+      const circle = get('ellipse-tool');
+      const highlight = get('highlight-tool');
+      const help = get('ellipse-help');
+      const circleHelp = help.textContent;
+      const arrow = document.createElement('button');
+      arrow.type = 'button';
+      arrow.textContent = 'Arrow';
+      arrow.setAttribute('aria-pressed', 'false');
+      circle.after(arrow);
+      let mode = 'highlight', pending = null, keyboardPoint = null;
+      const history = [];
+      let bytes = 0;
+      const snapshot = () => ctx.getImageData(0, 0, canvas.width, canvas.height);
+      canvas.__marklineRemember = image => remember(image);
+      function remember(image) {
+        history.push(image);
+        bytes += image.data.byteLength;
+        while (history.length > 1 && (bytes > 96 * 1024 * 1024 || history.length > 20)) bytes -= history.shift().data.byteLength;
+        undo.disabled = false;
+      }
+      function cancel() {
+        if (!pending) return;
+        const { image, id, tool } = pending;
+        pending = null;
+        if (tool === 'arrow') ctx.putImageData(image, 0, 0);
+        if (tool === 'arrow' && id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+        keyboardPoint = null;
+      }
+      function setMode(tool) {
+        cancel();
+        mode = tool;
+        arrow.setAttribute('aria-pressed', String(tool === 'arrow'));
+        help.textContent = tool === 'arrow' ? 'Drag from the tail to the tip. With the canvas focused, use arrow keys to move, Enter to set the tail and tip, and Esc to cancel.' : circleHelp;
+        if (tool === 'arrow') {
+          circle.setAttribute('aria-pressed', 'false');
+          document.querySelector('.legend').textContent = 'Arrow';
+        }
+      }
+      highlight.addEventListener('click', () => setMode('highlight'));
+      circle.addEventListener('click', () => setMode('circle'));
+      arrow.addEventListener('click', () => { circle.click(); setMode('arrow'); });
+      const clamp = (v, max) => Math.max(0, Math.min(max, v));
+      function position(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: clamp((e.clientX - rect.left) * canvas.width / rect.width, canvas.width), y: clamp((e.clientY - rect.top) * canvas.height / rect.height, canvas.height) };
+      }
+      function start(point, id) {
+        pending = { image: snapshot(), tool: mode, point, id, width: Number(get('ellipse-width').value), color: get('ellipse-color').value };
+      }
+      function drawArrow(tip, guide = false) {
+        const { point, image, width, color } = pending;
+        ctx.putImageData(image, 0, 0);
+        const dx = tip.x - point.x, dy = tip.y - point.y;
+        const length = Math.hypot(dx, dy);
+        ctx.save();
+        if (length >= 2) {
+          const ux = dx / length, uy = dy / length;
+          const head = Math.min(length * .45, Math.max(10, width * 3));
+          const bx = tip.x - ux * head, by = tip.y - uy * head;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath(); ctx.moveTo(point.x, point.y); ctx.lineTo(tip.x, tip.y);
+          ctx.moveTo(bx - uy * head * .55, by + ux * head * .55);
+          ctx.lineTo(tip.x, tip.y); ctx.lineTo(bx + uy * head * .55, by - ux * head * .55); ctx.stroke();
+        }
+        if (guide) {
+          ctx.beginPath();
+          ctx.moveTo(tip.x - 7, tip.y); ctx.lineTo(tip.x + 7, tip.y);
+          ctx.moveTo(tip.x, tip.y - 7); ctx.lineTo(tip.x, tip.y + 7);
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke();
+          ctx.strokeStyle = '#17252d'; ctx.lineWidth = 2; ctx.stroke();
+        }
+        ctx.restore();
+        return length >= 2;
+      }
+      area.addEventListener('pointerdown', e => {
+        if (e.target !== canvas) return;
+        if (e.button !== 0 || !e.isPrimary || (pending && pending.id !== null)) { e.stopPropagation(); return; }
+        cancel();
+        if (mode === 'highlight') { remember(snapshot()); return; }
+        start(position(e), e.pointerId);
+        if (mode === 'arrow') { e.preventDefault(); e.stopPropagation(); canvas.setPointerCapture(e.pointerId); }
+      }, true);
+      area.addEventListener('pointermove', e => {
+        if (e.target !== canvas || mode !== 'arrow') return;
+        e.stopPropagation();
+        if (pending?.id === e.pointerId) drawArrow(position(e));
+      }, true);
+      area.addEventListener('pointerup', e => {
+        if (e.target !== canvas || pending?.id !== e.pointerId) return;
+        const end = position(e);
+        if (mode === 'arrow') {
+          e.stopPropagation();
+          if (drawArrow(end)) remember(pending.image);
+        } else if (Math.abs(end.x - pending.point.x) >= 2 && Math.abs(end.y - pending.point.y) >= 2) remember(pending.image);
+        pending = null;
+      }, true);
+      for (const type of ['pointercancel', 'lostpointercapture']) area.addEventListener(type, e => {
+        if (pending?.id !== e.pointerId) return;
+        const isArrow = mode === 'arrow';
+        cancel();
+        if (isArrow) e.stopPropagation();
+      }, true);
+      const keys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      area.addEventListener('keydown', e => {
+        if (e.target !== canvas || mode === 'highlight') return;
+        if (mode === 'circle') {
+          if (e.key === 'Escape') cancel();
+          else if ((!pending || pending.id === null) && !e.repeat && e.key === 'Enter') {
+            // The ellipse handler runs after this listener; its first Enter anchors the shape.
+            if (!pending) start({ x: 0, y: 0 }, null);
+            else { remember(pending.image); pending = null; }
+          }
+          return;
+        }
+        if (!(e.key in keys) && !['Enter', 'Escape'].includes(e.key)) return;
+        e.preventDefault(); e.stopPropagation();
+        if (pending && pending.id !== null) { if (e.key === 'Escape') cancel(); return; }
+        if (e.key === 'Escape') { cancel(); return; }
+        if (e.repeat && e.key === 'Enter') return;
+        keyboardPoint ??= { x: canvas.width / 2, y: canvas.height / 2 };
+        if (!pending) start(keyboardPoint, null);
+        if (e.key === 'Enter') {
+          if (pending.anchored) {
+            if (drawArrow(keyboardPoint)) remember(pending.image);
+            pending = null;
+            return;
+          }
+          pending.anchored = true;
+        } else {
+          const [dx, dy] = keys[e.key];
+          const step = e.shiftKey ? 20 : 5;
+          keyboardPoint = { x: clamp(keyboardPoint.x + step * dx, canvas.width), y: clamp(keyboardPoint.y + step * dy, canvas.height) };
+          if (!pending.anchored) pending.point = keyboardPoint;
+        }
+        drawArrow(keyboardPoint, true);
+      }, true);
+      canvas.addEventListener('blur', () => { if (pending?.id === null) cancel(); });
+      for (const id of ['clear-btn', 'download-btn']) get(id).addEventListener('click', () => {
+        cancel();
+        if (id === 'clear-btn') { history.length = 0; bytes = 0; undo.disabled = true; }
+      }, true);
+      undo.addEventListener('click', () => {
+        cancel();
+        const image = history.pop();
+        if (!image) return;
+        bytes -= image.data.byteLength;
+        if (canvas.width !== image.width || canvas.height !== image.height) { canvas.width = image.width; canvas.height = image.height; get('dimensions').textContent = `${image.width} × ${image.height} px`; }
+        ctx.putImageData(image, 0, 0);
+        undo.disabled = history.length === 0;
+        status.textContent = 'last mark undone';
+      });
+      // A new image (upload, drop or paste) starts a fresh undo history.
+      get('file-input').addEventListener('change', () => { cancel(); history.length = 0; bytes = 0; undo.disabled = true; });
+    })();
+  </script>
+  <style>
+    .tool-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .drop-zone kbd { font: 10px 'DM Mono', monospace; padding: 1px 5px; border: 1px solid #c5cec9; border-bottom-width: 2px; border-radius: 5px; background: var(--panel); }
+    .blur-hint { margin: 10px 0 0; color: #465b61; font-size: 11px; line-height: 1.5; }
+  </style>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const canvas = get('canvas');
+      const ctx = canvas.getContext('2d');
+      const status = get('stage-status');
+      const fileInput = get('file-input');
+      const downloadBtn = get('download-btn');
+      const copyBtn = get('copy-btn');
+      const slider = get('size-slider');
+      const toolButtons = () => document.querySelectorAll('.tool-switch button');
+
+      /* ---------- Blur / pixelate brush ---------- */
+      const blurBtn = document.createElement('button');
+      blurBtn.type = 'button';
+      blurBtn.textContent = 'Blur';
+      blurBtn.setAttribute('aria-pressed', 'false');
+      blurBtn.title = 'Pixelate sensitive details like names, emails or numbers';
+      document.querySelector('.tool-switch').appendChild(blurBtn);
+      const hint = document.createElement('p');
+      hint.className = 'blur-hint hidden';
+      hint.textContent = 'Paint over sensitive details to pixelate them. Marker size sets the brush width.';
+      document.querySelector('.tool-switch').after(hint);
+
+      let blurMode = false, blurring = false, last = null, pixelated = null;
+      function setBlur(on) {
+        blurMode = on;
+        blurBtn.setAttribute('aria-pressed', String(on));
+        hint.classList.toggle('hidden', !on);
+        if (on) {
+          get('highlight-tool').setAttribute('aria-pressed', 'false');
+          document.querySelector('.legend').textContent = 'Pixelate brush';
+        }
+      }
+      blurBtn.addEventListener('click', () => {
+        get('highlight-tool').click();   // resets the other tools and shows the size slider
+        setBlur(true);
+      });
+      toolButtons().forEach(b => { if (b !== blurBtn) b.addEventListener('click', () => setBlur(false), true); });
+
+      function buildPixelated() {
+        const block = Math.max(8, Math.round(Math.min(canvas.width, canvas.height) / 60));
+        const small = document.createElement('canvas');
+        small.width = Math.max(1, Math.ceil(canvas.width / block));
+        small.height = Math.max(1, Math.ceil(canvas.height / block));
+        small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+        const big = document.createElement('canvas');
+        big.width = canvas.width; big.height = canvas.height;
+        const bctx = big.getContext('2d');
+        bctx.imageSmoothingEnabled = false;
+        bctx.drawImage(small, 0, 0, big.width, big.height);
+        return big;
+      }
+      function pos(e) {
+        const r = canvas.getBoundingClientRect();
+        return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height };
+      }
+      function paintBlur(from, to) {
+        const radius = Math.max(10, Number(slider.value) * 1.5) / 2;
+        ctx.save();
+        ctx.beginPath();
+        const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (radius / 2)));
+        for (let i = 0; i <= steps; i++) {
+          const x = from.x + (to.x - from.x) * i / steps, y = from.y + (to.y - from.y) * i / steps;
+          ctx.moveTo(x + radius, y);
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+        }
+        ctx.clip();
+        ctx.drawImage(pixelated, 0, 0);
+        ctx.restore();
+      }
+      // Capture on the canvas: the undo snapshot (taken on the wrapper) still runs first.
+      canvas.addEventListener('pointerdown', e => {
+        if (!blurMode || e.button !== 0 || !e.isPrimary) return;
+        e.stopImmediatePropagation(); e.preventDefault();
+        pixelated = buildPixelated();
+        blurring = true; last = pos(e);
+        canvas.setPointerCapture?.(e.pointerId);
+        paintBlur(last, last);
+      }, true);
+      canvas.addEventListener('pointermove', e => {
+        if (!blurMode) return;
+        e.stopImmediatePropagation();
+        if (!blurring) return;
+        const p = pos(e); paintBlur(last, p); last = p;
+      }, true);
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(type, e => {
+        if (!blurMode) return;
+        e.stopImmediatePropagation();
+        if (blurring && type === 'pointerup') status.textContent = 'area blurred';
+        blurring = false; last = null; pixelated = null;
+      }, true);
+
+      /* ---------- Export helper (respects the optional border) ---------- */
+      function exportCanvas() {
+        const enabled = get('background-enabled').checked;
+        if (!enabled) return canvas;
+        const pad = 24, out = document.createElement('canvas');
+        out.width = canvas.width + pad * 2; out.height = canvas.height + pad * 2;
+        const o = out.getContext('2d');
+        o.fillStyle = get('background-color').value;
+        o.fillRect(0, 0, out.width, out.height);
+        o.drawImage(canvas, pad, pad);
+        return out;
+      }
+
+      /* ---------- Copy to clipboard ---------- */
+      new MutationObserver(() => { copyBtn.disabled = downloadBtn.disabled; })
+        .observe(downloadBtn, { attributes: true, attributeFilter: ['disabled'] });
+      copyBtn.addEventListener('click', async () => {
+        if (copyBtn.disabled) return;
+        const label = copyBtn.textContent;
+        try {
+          if (!navigator.clipboard || typeof ClipboardItem === 'undefined') throw new Error('unsupported');
+          const blob = await new Promise(res => exportCanvas().toBlob(res, 'image/png'));
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          copyBtn.textContent = 'Copied ✓';
+          status.textContent = 'copied to clipboard';
+        } catch (err) {
+          copyBtn.textContent = 'Copy not allowed here';
+          status.textContent = 'clipboard unavailable — use download';
+        }
+        setTimeout(() => { copyBtn.textContent = label; }, 1800);
+      });
+
+      /* ---------- Paste from clipboard (Ctrl/Cmd + V) ---------- */
+      document.addEventListener('paste', e => {
+        const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+        if (!item) return;
+        const blob = item.getAsFile();
+        if (!blob) return;
+        e.preventDefault();
+        const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        const file = new File([blob], `pasted-screenshot.${ext}`, { type: blob.type });
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          fileInput.files = dt.files;
+          fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+          status.textContent = 'image pasted';
+        } catch (err) {
+          status.textContent = 'paste not supported — drop the image instead';
+        }
+      });
+    })();
+  </script>
+  <style>
+    .crop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .crop-actions button { min-height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font-size: 12px; font-weight: 800; }
+    .crop-actions button.apply { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .crop-actions button:disabled { opacity: .42; cursor: not-allowed; }
+  </style>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const canvas = get('canvas');
+      const ctx = canvas.getContext('2d');
+      const status = get('stage-status');
+      const switcher = document.querySelector('.tool-switch');
+      const existing = [...switcher.querySelectorAll('button')];
+
+      const cropBtn = document.createElement('button');
+      cropBtn.type = 'button';
+      cropBtn.textContent = 'Crop';
+      cropBtn.setAttribute('aria-pressed', 'false');
+      cropBtn.title = 'Trim the image to the area you need';
+      switcher.appendChild(cropBtn);
+
+      const panel = document.createElement('div');
+      panel.className = 'hidden';
+      panel.innerHTML = `<p class="blur-hint" id="crop-help">Drag a box around the area to keep, then press Apply or Enter. Esc cancels. Undo restores the full image.</p>
+        <div class="crop-actions"><button type="button" class="cancel" disabled>Cancel</button><button type="button" class="apply" disabled>Apply crop</button></div>`;
+      (document.querySelector('.blur-hint') || switcher).after(panel);
+      const applyBtn = panel.querySelector('.apply');
+      const cancelBtn = panel.querySelector('.cancel');
+
+      let cropMode = false, base = null, start = null, rect = null, dragId = null;
+      const clamp = (v, max) => Math.max(0, Math.min(max, v));
+      function pos(e) {
+        const r = canvas.getBoundingClientRect();
+        return { x: clamp((e.clientX - r.left) * canvas.width / r.width, canvas.width), y: clamp((e.clientY - r.top) * canvas.height / r.height, canvas.height) };
+      }
+      function normalize(a, b) {
+        return { x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), w: Math.round(Math.abs(b.x - a.x)), h: Math.round(Math.abs(b.y - a.y)) };
+      }
+      function preview() {
+        ctx.putImageData(base, 0, 0);
+        if (!rect) return;
+        const scale = canvas.width / canvas.getBoundingClientRect().width;
+        ctx.save();
+        ctx.fillStyle = 'rgba(23,37,45,.55)';
+        ctx.beginPath();
+        ctx.rect(0, 0, canvas.width, canvas.height);
+        ctx.rect(rect.x, rect.y, rect.w, rect.h);
+        ctx.fill('evenodd');
+        ctx.setLineDash([8 * scale, 6 * scale]);
+        ctx.lineWidth = 2 * scale;
+        ctx.strokeStyle = '#fff';
+        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.restore();
+      }
+      function setButtons() {
+        const ok = !!rect && rect.w >= 4 && rect.h >= 4;
+        applyBtn.disabled = !ok;
+        cancelBtn.disabled = !rect;
+      }
+      function discard() {
+        if (base) ctx.putImageData(base, 0, 0);
+        base = null; rect = null; start = null; dragId = null;
+        setButtons();
+      }
+      function setCrop(on) {
+        if (!on) discard();
+        cropMode = on;
+        cropBtn.setAttribute('aria-pressed', String(on));
+        panel.classList.toggle('hidden', !on);
+        if (on) {
+          get('highlight-tool').setAttribute('aria-pressed', 'false');
+          document.querySelector('.legend').textContent = 'Crop selection';
+          canvas.tabIndex = 0;
+        }
+      }
+      cropBtn.addEventListener('click', () => { get('highlight-tool').click(); setCrop(true); });
+      existing.forEach(b => b.addEventListener('click', () => { if (cropMode) setCrop(false); }, true));
+
+      function apply() {
+        if (!rect || rect.w < 4 || rect.h < 4) return;
+        const before = base;
+        ctx.putImageData(before, 0, 0);
+        const piece = ctx.getImageData(rect.x, rect.y, rect.w, rect.h);
+        canvas.__marklineRemember?.(before);
+        canvas.width = rect.w; canvas.height = rect.h;
+        ctx.putImageData(piece, 0, 0);
+        get('dimensions').textContent = `${rect.w} × ${rect.h} px`;
+        status.textContent = 'image cropped';
+        base = null; rect = null; start = null;
+        setButtons();
+      }
+      applyBtn.addEventListener('click', apply);
+      cancelBtn.addEventListener('click', () => { discard(); status.textContent = 'crop cancelled'; });
+
+      // Window-level capture so no other tool (or undo snapshot) reacts while cropping.
+      window.addEventListener('pointerdown', e => {
+        if (!cropMode || e.target !== canvas) return;
+        e.stopPropagation(); e.preventDefault();
+        if (e.button !== 0 || !e.isPrimary) return;
+        if (!base) base = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        start = pos(e); rect = null; dragId = e.pointerId;
+        canvas.setPointerCapture?.(e.pointerId);
+        preview(); setButtons();
+      }, true);
+      window.addEventListener('pointermove', e => {
+        if (!cropMode || e.target !== canvas) return;
+        e.stopPropagation();
+        if (dragId !== e.pointerId || !start) return;
+        rect = normalize(start, pos(e));
+        preview(); setButtons();
+      }, true);
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) window.addEventListener(type, e => {
+        if (!cropMode || e.target !== canvas) return;
+        e.stopPropagation();
+        if (dragId !== e.pointerId) return;
+        dragId = null; start = null;
+        if (rect && (rect.w < 4 || rect.h < 4)) { rect = null; preview(); }
+        setButtons();
+        if (rect) status.textContent = `crop ${rect.w} × ${rect.h} px`;
+      }, true);
+      document.addEventListener('keydown', e => {
+        if (!cropMode || !rect) return;
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); apply(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); discard(); }
+      }, true);
+      // Never export or reset with the dimmed preview baked in.
+      for (const id of ['download-btn', 'copy-btn', 'clear-btn', 'undo-btn']) get(id)?.addEventListener('click', () => { if (rect || base) discard(); }, true);
+      get('file-input').addEventListener('change', () => { base = null; rect = null; start = null; setButtons(); }, true);
+    })();
+  </script>
+  <style id="minimal-theme">
+    /* ===== Markline Minimal: black, white + one highlighter yellow ===== */
+    :root {
+      --ink: #0a0a0a; --muted: #6b6b6b; --paper: #ffffff; --panel: #ffffff;
+      --line: #e4e4e4; --mint: #ffe600; --mint-strong: #0a0a0a; --orange: #0a0a0a;
+      --accent: #ffe600; --shadow: none; --radius: 4px;
+    }
+    body { background: #fff; color: var(--ink); }
+    button:focus-visible, input:focus-visible, .drop-zone:focus-visible, #canvas:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 3px; }
+
+    /* Brand */
+    .brand-mark { width: 30px; height: 30px; border-radius: 2px; background: #0a0a0a; transform: none; box-shadow: none; }
+    .brand-mark::after { width: 16px; height: 6px; left: 7px; top: 12px; border-radius: 0; background: var(--accent); transform: none; box-shadow: none; }
+    .brand-name { letter-spacing: -.03em; }
+    .eyebrow { color: #0a0a0a; }
+
+    /* Headline: black type, single yellow marker stroke */
+    h1 { font-weight: 800; color: #0a0a0a; }
+    h1 em { font-style: normal; }
+    .headline-word { color: #0a0a0a; transform: none; }
+    .headline-word::after { background: var(--accent); border-radius: 0; height: .32em; bottom: .08em; transform: none; }
+
+    /* Panels: flat, hairline borders */
+    .tool-panel, .stage { background: #fff; border: 1px solid #0a0a0a; box-shadow: none; border-radius: 4px; }
+    .tool-heading, .control-group, .annotation-tools, .stage-head, .stage-foot { border-color: var(--line); }
+    .control-value { color: #0a0a0a; font-weight: 500; }
+    input[type='range'] { accent-color: #0a0a0a; }
+    .size-dot { background: #0a0a0a; }
+
+    /* Tool switch */
+    .tool-switch button { border-radius: 2px; border-color: #0a0a0a; background: #fff; }
+    .tool-switch button:hover { background: #f4f4f4; }
+    .tool-switch button[aria-pressed='true'] { background: #0a0a0a; border-color: #0a0a0a; color: #fff; box-shadow: inset 0 -4px 0 var(--accent); }
+
+    /* Ink swatches stay colored (they are the actual marker colors) but sit in a quiet frame */
+    .swatch { border-radius: 2px; }
+    .swatch.active { border-color: #0a0a0a; }
+    .swatch-chip { border-radius: 0; box-shadow: none; }
+
+    /* Notes */
+    .privacy-note { border: 1px solid #0a0a0a; border-radius: 2px; background: #fff; color: #0a0a0a; }
+    .privacy-icon { background: #0a0a0a; color: var(--accent); border-radius: 0; }
+    .ellipse-help, .blur-hint { color: var(--muted); }
+
+    /* Buttons */
+    .btn { border-radius: 2px; }
+    .btn:hover:not(:disabled) { transform: none; }
+    .btn-primary { background: #0a0a0a; color: #fff; box-shadow: none; }
+    .btn-primary:hover:not(:disabled) { box-shadow: inset 0 -4px 0 var(--accent); }
+    .btn-secondary { background: #fff; color: #0a0a0a; border: 1px solid #0a0a0a; }
+    .btn-secondary:hover:not(:disabled) { background: #f4f4f4; }
+    .crop-actions button { border-radius: 2px; border-color: #0a0a0a; }
+    .crop-actions button.apply { background: #0a0a0a; }
+
+    /* Stage */
+    .file-icon { background: #0a0a0a; color: #fff; border-radius: 2px; }
+    .canvas-wrap { background-color: #fafafa; background-image: radial-gradient(#dcdcdc 1px, transparent 1px); }
+    #canvas { box-shadow: 0 0 0 1px #0a0a0a; }
+    .drop-zone { border: 1px dashed #0a0a0a; border-radius: 2px; }
+    .drop-zone:hover, .drop-zone.dragover { background: #fffbd1; border-color: #0a0a0a; }
+    .drop-icon { background: #0a0a0a; color: var(--accent); border-radius: 2px; transform: none; }
+    .drop-zone .browse { color: #0a0a0a; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+    .drop-zone kbd { border-color: #0a0a0a; border-radius: 2px; }
+    .legend-bar { border-radius: 0; background: var(--accent); opacity: 1; }
+
+    /* Footer */
+    .site-foot a { color: var(--muted); }
+    .site-foot a:hover, .site-foot a:focus-visible { color: #0a0a0a; text-decoration-color: var(--accent); text-decoration-thickness: 3px; }
+  </style>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const circle = get('ellipse-tool');
+      const style = get('ellipse-style');
+      const help = get('ellipse-help');
+      const rect = document.createElement('button');
+      rect.type = 'button';
+      rect.id = 'rect-tool';
+      rect.textContent = 'Rectangle';
+      rect.setAttribute('aria-pressed', 'false');
+      rect.title = 'Draw a box around buttons, fields or table cells';
+      circle.after(rect);
+      let active = false;
+      function off() { active = false; rect.setAttribute('aria-pressed', 'false'); style.value = 'closed'; }
+      // Any other tool turns the rectangle off first.
+      document.querySelectorAll('.tool-switch button').forEach(b => {
+        if (b !== rect) b.addEventListener('click', () => { if (active) off(); }, true);
+      });
+      rect.addEventListener('click', () => {
+        circle.click();                       // reuse the outline tool (color, thickness, undo, keyboard)
+        active = true;
+        style.value = 'rect';
+        circle.setAttribute('aria-pressed', 'false');
+        rect.setAttribute('aria-pressed', 'true');
+        help.textContent = 'Drag corner to corner to draw a box. With the canvas focused, use the arrow keys to move, Enter to set each corner, and Esc to cancel.';
+        document.querySelector('.legend').textContent = 'Rectangle outline';
+      });
+    })();
+  </script>
+  <style>
+    .stage-actions { display: flex; align-items: center; gap: 12px; }
+    .replace-btn { min-height: 32px; padding: 0 12px; border: 1px solid #0a0a0a; border-radius: 2px; background: #fff; color: #0a0a0a; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .replace-btn:hover { background: #f4f4f4; box-shadow: inset 0 -3px 0 var(--accent); }
+    .canvas-wrap.dragover { outline: 2px dashed #0a0a0a; outline-offset: -14px; background-color: #fffbd1; }
+  </style>
+  <script>
+    (() => {
+      const get = id => document.getElementById(id);
+      const fileInput = get('file-input');
+      const replaceBtn = get('replace-btn');
+      const wrap = get('canvas-wrap');
+      const dropZone = get('drop-zone');
+      const canvas = get('canvas');
+      const hasImage = () => !canvas.classList.contains('hidden');
+
+      // Show the button once an image is on the canvas.
+      new MutationObserver(() => replaceBtn.classList.toggle('hidden', !hasImage()))
+        .observe(canvas, { attributes: true, attributeFilter: ['class'] });
+
+      replaceBtn.addEventListener('click', () => {
+        fileInput.value = '';          // lets the same file be chosen again
+        fileInput.click();
+      });
+
+      // Drop a new image straight onto the canvas to swap it.
+      function load(file) {
+        if (!file || !file.type.startsWith('image/')) { get('stage-status').textContent = 'not an image'; return; }
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        fileInput.files = dt.files;
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      ['dragenter', 'dragover'].forEach(t => wrap.addEventListener(t, e => {
+        if (!hasImage()) return;
+        e.preventDefault(); wrap.classList.add('dragover');
+      }));
+      ['dragleave', 'dragend'].forEach(t => wrap.addEventListener(t, e => {
+        if (e.target === wrap || t === 'dragend') wrap.classList.remove('dragover');
+      }));
+      wrap.addEventListener('drop', e => {
+        wrap.classList.remove('dragover');
+        if (!hasImage() || e.target === dropZone || dropZone.contains(e.target)) return;
+        e.preventDefault();
+        load(e.dataTransfer.files[0]);
+      });
+    })();
+  </script>
+  <style>
+    .share-card { position: fixed; right: 24px; bottom: 24px; z-index: 50; width: min(360px, calc(100% - 32px)); padding: 22px 22px 18px; background: #fff; color: #0a0a0a; border: 1px solid #0a0a0a; border-radius: 4px; box-shadow: 6px 6px 0 #0a0a0a; font-family: 'Manrope', system-ui, sans-serif; opacity: 0; transform: translateY(12px); transition: opacity .2s ease, transform .2s ease; }
+    .share-card.show { opacity: 1; transform: none; }
+    .share-card h2 { margin: 0 30px 6px 0; font-size: 18px; letter-spacing: -.03em; line-height: 1.2; }
+    .share-card h2 mark { background: linear-gradient(transparent 58%, var(--accent) 58%); color: inherit; padding: 0 2px; }
+    .share-card p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .share-close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border: 0; border-radius: 2px; background: transparent; color: #0a0a0a; font-size: 20px; line-height: 1; }
+    .share-close:hover { background: #f4f4f4; }
+    .share-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .share-grid a, .share-grid button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 10px; border: 1px solid #0a0a0a; border-radius: 2px; background: #fff; color: #0a0a0a; font: 800 12px 'Manrope', system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+    .share-grid a:hover, .share-grid button:hover { background: #f4f4f4; }
+    .share-grid .primary { grid-column: 1 / -1; background: #0a0a0a; color: #fff; }
+    .share-grid .primary:hover { background: #0a0a0a; box-shadow: inset 0 -4px 0 var(--accent); }
+    .share-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; }
+    .share-foot button { border: 0; background: none; padding: 4px 0; color: var(--muted); font: 600 12px 'Manrope', system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .share-foot button:hover { color: #0a0a0a; }
+    .share-card :focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; }
+    @media (max-width: 520px) { .share-card { right: 16px; bottom: 16px; } }
+    @media (prefers-reduced-motion: reduce) { .share-card { transition: none; } }
+  </style>
+  <script>
+    (() => {
+      const SITE = 'https://getmarkline.com';
+      const TEXT = 'Markline: a free, private image highlighter. Mark up screenshots right in your browser.';
+      const KEY = 'markline-share-dismissed';
+      const enc = encodeURIComponent;
+      let shownThisVisit = false, card = null, lastFocus = null, timer = null;
+
+      const neverAgain = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
+      const rememberNever = () => { try { localStorage.setItem(KEY, '1'); } catch {} };
+
+      function close() {
+        if (!card) return;
+        const el = card; card = null;
+        el.classList.remove('show');
+        document.removeEventListener('keydown', onKey, true);
+        setTimeout(() => el.remove(), 220);
+        lastFocus?.focus?.();
+      }
+      function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); close(); } }
+
+      function open() {
+        if (card || shownThisVisit || neverAgain()) return;
+        shownThisVisit = true;
+        lastFocus = document.activeElement;
+        card = document.createElement('div');
+        card.className = 'share-card';
+        card.setAttribute('role', 'dialog');
+        card.setAttribute('aria-labelledby', 'share-title');
+        card.setAttribute('aria-describedby', 'share-text');
+        const native = navigator.share ? '<button type="button" class="primary" data-act="native">Share Markline…</button>' : '<button type="button" class="primary" data-act="copy">Copy link to Markline</button>';
+        card.innerHTML = `
+          <button type="button" class="share-close" aria-label="Close">×</button>
+          <h2 id="share-title">Saved! <mark>Enjoying Markline?</mark></h2>
+          <p id="share-text">If it helped, share it with a friend or teammate. It’s free and always private.</p>
+          <div class="share-grid">
+            ${native}
+            <a href="https://www.linkedin.com/sharing/share-offsite/?url=${enc(SITE)}" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <a href="https://twitter.com/intent/tweet?text=${enc(TEXT)}&url=${enc(SITE)}" target="_blank" rel="noopener noreferrer">X</a>
+            <a href="https://wa.me/?text=${enc(TEXT + ' ' + SITE)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            <a href="mailto:?subject=${enc('Try Markline')}&body=${enc(TEXT + '\n\n' + SITE)}">Email</a>
+          </div>
+          <div class="share-foot">
+            <button type="button" data-act="later">Maybe later</button>
+            <button type="button" data-act="never">Don’t show again</button>
+          </div>`;
+        document.body.appendChild(card);
+        requestAnimationFrame(() => card?.classList.add('show'));
+        card.querySelector('.share-close').focus();
+        document.addEventListener('keydown', onKey, true);
+
+        card.addEventListener('click', async e => {
+          const target = e.target.closest('button, a');
+          if (!target) return;
+          if (target.classList.contains('share-close') || target.dataset.act === 'later') return close();
+          if (target.dataset.act === 'never') { rememberNever(); return close(); }
+          if (target.dataset.act === 'native') {
+            try { await navigator.share({ title: 'Markline', text: TEXT, url: SITE }); close(); } catch {}
+            return;
+          }
+          if (target.dataset.act === 'copy') {
+            try { await navigator.clipboard.writeText(SITE); target.textContent = 'Link copied ✓'; }
+            catch { target.textContent = SITE; }
+            return;
+          }
+          if (target.tagName === 'A') setTimeout(close, 300);   // shared via a network: tidy up
+        });
+      }
+
+      // Show once per visit, shortly after the first download (so the save dialog comes first).
+      document.getElementById('download-btn').addEventListener('click', e => {
+        if (e.currentTarget.disabled) return;
+        clearTimeout(timer);
+        timer = setTimeout(open, 900);
+      });
+    })();
+  </script>
+</body>
+</html>
