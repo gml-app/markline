@@ -181,7 +181,7 @@
             <p class="ellipse-help" id="background-help">Adds color behind transparent areas and a 24 px border around the exported screenshot.</p>
           </div>
         </div>
-        <div class="privacy-note"><span class="privacy-icon" aria-hidden="true">✓</span><div><strong>Private by default</strong><span>Your images stay in this browser. We don’t upload or keep them.</span></div></div>
+        <div class="privacy-note"><span class="privacy-icon" aria-hidden="true">✓</span><div><strong>Private by default</strong><span>Your images never leave your browser. We only count anonymous visits, with no cookies.</span></div></div>
         <div class="actions">
           <button id="undo-btn" class="btn btn-secondary" disabled>Undo last mark</button>
           <button id="clear-btn" class="btn btn-secondary" disabled>Clear marks</button>
@@ -1269,6 +1269,36 @@
         if (e.currentTarget.disabled) return;
         clearTimeout(timer);
         timer = setTimeout(open, 900);
+      });
+    })();
+  </script>
+  <!-- GoatCounter: privacy-friendly, cookie-free visit counter -->
+  <script data-goatcounter="https://markline.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+  <script>
+    (() => {
+      // Anonymous feature counts (no images, no personal data).
+      const send = name => {
+        try { window.goatcounter?.count?.({ path: `feature-${name}`, title: name, event: true }); } catch {}
+      };
+      const slug = t => t.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const tracked = { 'download-btn': 'download', 'copy-btn': 'copy', 'replace-btn': 'change-image', 'undo-btn': 'undo', 'clear-btn': 'clear' };
+      document.addEventListener('click', e => {
+        const el = e.target.closest('button, a');
+        if (!el || el.disabled) return;
+        if (tracked[el.id]) return send(tracked[el.id]);
+        if (el.closest('.tool-switch')) return send(`tool-${slug(el.textContent)}`);       // highlight, circle-it, rectangle, arrow, blur, crop
+        if (el.closest('.crop-actions') && el.classList.contains('apply')) return send('crop-applied');
+        const card = el.closest('.share-card');
+        if (card) {
+          const act = el.dataset.act;
+          if (el.classList.contains('share-close')) return send('share-close');
+          if (act) return send(`share-${act}`);                                              // native, copy, later, never
+          return send(`share-${slug(el.textContent)}`);                                      // linkedin, x, whatsapp, email
+        }
+        if (el.closest('.site-foot') && el.href?.includes('linkedin')) return send('footer-linkedin');
+      }, true);
+      document.addEventListener('paste', e => {
+        if ([...(e.clipboardData?.items || [])].some(i => i.type.startsWith('image/'))) send('paste-image');
       });
     })();
   </script>
