@@ -1302,5 +1302,34 @@
       });
     })();
   </script>
+  <style>
+    /* Fit the image to the stage, leaving a calm margin for the optional border */
+    .canvas-wrap { --fit-pad: 40px; height: clamp(440px, 68vh, 760px); min-height: 0; padding: var(--fit-pad); overflow: hidden; }
+    #canvas { max-width: none; max-height: none; }
+    @media (max-width: 820px) { .canvas-wrap { --fit-pad: 28px; height: clamp(360px, 60vh, 620px); } }
+    @media (max-width: 520px) { .canvas-wrap { --fit-pad: 18px; height: clamp(300px, 55vh, 520px); } }
+  </style>
+  <script>
+    (() => {
+      const canvas = document.getElementById('canvas');
+      const wrap = document.getElementById('canvas-wrap');
+      const MAX_UPSCALE = 3;   // small screenshots grow, but not into a blurry mess
+      function fit() {
+        if (canvas.classList.contains('hidden') || !canvas.width || !canvas.height) return;
+        const pad = parseFloat(getComputedStyle(wrap).getPropertyValue('--fit-pad')) || 40;
+        const availW = wrap.clientWidth - pad * 2;
+        const availH = wrap.clientHeight - pad * 2;
+        if (availW <= 0 || availH <= 0) return;
+        const scale = Math.min(availW / canvas.width, availH / canvas.height, MAX_UPSCALE);
+        canvas.style.width = `${Math.floor(canvas.width * scale)}px`;
+        canvas.style.height = `${Math.floor(canvas.height * scale)}px`;
+      }
+      new ResizeObserver(fit).observe(wrap);
+      // Re-fit on new image, crop, undo after crop (size attributes change) and when shown.
+      new MutationObserver(fit).observe(canvas, { attributes: true, attributeFilter: ['width', 'height', 'class'] });
+      window.addEventListener('resize', fit);
+      fit();
+    })();
+  </script>
 </body>
 </html>
