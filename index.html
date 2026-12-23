@@ -1370,6 +1370,17 @@
       }
       minus.addEventListener('click', () => { zoom = Math.max(MIN, +(zoom - STEP).toFixed(2)); fit(); });
       plus.addEventListener('click', () => { zoom = Math.min(MAX, +(zoom + STEP).toFixed(2)); fit(); });
+      let lastWheelZoom = 0;
+      wrap.addEventListener('wheel', e => {
+        if ((!e.ctrlKey && !e.metaKey) || e.target !== canvas || !e.deltaY) return;
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastWheelZoom < 75) return;
+        lastWheelZoom = now;
+        const button = e.deltaY < 0 ? plus : minus;
+        if (!button.disabled) button.click();
+      }, { passive: false });
+      canvas.title = 'Hold Ctrl (Windows/Linux) or Command (Mac) and scroll over the image to zoom';
       fitBtn.addEventListener('click', () => { zoom = 1; fit(); wrap.scrollTo({ top: 0, left: 0, behavior: 'smooth' }); });
       new ResizeObserver(fit).observe(wrap);
       new MutationObserver(() => { zoom = 1; fit(); wrap.scrollTo(0, 0); })
