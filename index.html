@@ -196,7 +196,7 @@
             <div class="file-icon" aria-hidden="true">↗</div>
             <div><div class="file-name" id="file-name">No image loaded</div><div class="file-size" id="file-size">Choose an image to begin</div></div>
           </div>
-          <div class="stage-actions"><div class="stage-status" id="stage-status">waiting for image</div><button type="button" id="replace-btn" class="replace-btn hidden">Change image</button></div>
+          <div class="stage-actions"><div class="zoom-controls hidden" id="zoom-controls" role="group" aria-label="Image zoom"><button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button><output id="zoom-value" aria-live="polite">100%</output><button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="zoom-fit" title="Fit image to view">Fit</button></div><div class="stage-status" id="stage-status">waiting for image</div><button type="button" id="replace-btn" class="replace-btn hidden">Change image</button></div>
         </div>
         <div class="canvas-wrap" id="canvas-wrap">
           <canvas id="canvas" class="hidden" aria-label="Image with highlights"></canvas>
@@ -1327,6 +1327,53 @@
       new ResizeObserver(fit).observe(wrap);
       // Re-fit on new image, crop, undo after crop (size attributes change) and when shown.
       new MutationObserver(fit).observe(canvas, { attributes: true, attributeFilter: ['width', 'height', 'class'] });
+      window.addEventListener('resize', fit);
+      fit();
+    })();
+  </script>
+  <style>
+    /* Zoom controls stay compact in the stage header; zoomed images can scroll. */
+    .zoom-controls { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+    .zoom-controls button { min-width: 30px; height: 30px; padding: 0 7px; border: 1px solid #0a0a0a; border-radius: 2px; background: #fff; color: #0a0a0a; font: 700 13px 'Manrope', system-ui, sans-serif; cursor: pointer; }
+    .zoom-controls button:hover:not(:disabled) { background: #f4f4f4; box-shadow: inset 0 -3px 0 var(--accent); }
+    .zoom-controls button:disabled { opacity: .4; cursor: not-allowed; }
+    .zoom-controls output { min-width: 42px; text-align: center; color: var(--muted); font: 10px 'DM Mono', monospace; }
+    .canvas-wrap { overflow: auto; place-items: safe center; }
+    @media (max-width: 520px) { .stage-actions { gap: 6px; } .zoom-controls { gap: 2px; } .zoom-controls button { min-width: 27px; height: 28px; padding: 0 5px; } .zoom-controls output { min-width: 34px; } }
+  </style>
+  <script>
+    (() => {
+      const canvas = document.getElementById('canvas');
+      const wrap = document.getElementById('canvas-wrap');
+      const controls = document.getElementById('zoom-controls');
+      const out = document.getElementById('zoom-value');
+      const minus = document.getElementById('zoom-out');
+      const plus = document.getElementById('zoom-in');
+      const fitBtn = document.getElementById('zoom-fit');
+      const MIN = 0.5, MAX = 3, STEP = 0.25, MAX_UPSCALE = 3;
+      let zoom = 1;
+      function fit() {
+        const loaded = !canvas.classList.contains('hidden') && canvas.width && canvas.height;
+        controls.classList.toggle('hidden', !loaded);
+        if (!loaded) return;
+        const pad = parseFloat(getComputedStyle(wrap).getPropertyValue('--fit-pad')) || 40;
+        const w = Math.max(1, wrap.clientWidth - pad * 2);
+        const h = Math.max(1, wrap.clientHeight - pad * 2);
+        const base = Math.min(w / canvas.width, h / canvas.height, MAX_UPSCALE);
+        const scale = base * zoom;
+        canvas.style.width = `${Math.max(1, Math.floor(canvas.width * scale))}px`;
+        canvas.style.height = `${Math.max(1, Math.floor(canvas.height * scale))}px`;
+        out.value = `${Math.round(zoom * 100)}%`;
+        out.textContent = `${Math.round(zoom * 100)}%`;
+        minus.disabled = zoom <= MIN;
+        plus.disabled = zoom >= MAX;
+      }
+      minus.addEventListener('click', () => { zoom = Math.max(MIN, +(zoom - STEP).toFixed(2)); fit(); });
+      plus.addEventListener('click', () => { zoom = Math.min(MAX, +(zoom + STEP).toFixed(2)); fit(); });
+      fitBtn.addEventListener('click', () => { zoom = 1; fit(); wrap.scrollTo({ top: 0, left: 0, behavior: 'smooth' }); });
+      new ResizeObserver(fit).observe(wrap);
+      new MutationObserver(() => { zoom = 1; fit(); wrap.scrollTo(0, 0); })
+        .observe(canvas, { attributes: true, attributeFilter: ['width', 'height', 'class'] });
       window.addEventListener('resize', fit);
       fit();
     })();
